@@ -1,0 +1,26 @@
+import type { Metadata, Viewport } from 'next';
+import AuthGate from '@/components/AuthGate';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'Pro Shop Manager',
+  description: 'บันทึกการขาย นับสต็อก และสรุปรายได้รายวัน รายเดือน',
+  appleWebApp: { capable: true, title: 'Pro Shop Manager', statusBarStyle: 'default' },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#ffffff',
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="th">
+      <body>
+        <AuthGate>{children}</AuthGate>
+      </body>
+    </html>
+  );
+}
