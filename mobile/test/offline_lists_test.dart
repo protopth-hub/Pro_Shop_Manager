@@ -6,6 +6,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:stock_app/api.dart';
 import 'package:stock_app/bills.dart';
+import 'package:stock_app/format.dart' show addDays, todayTH;
 import 'package:stock_app/local_copies.dart';
 import 'package:stock_app/models.dart';
 import 'package:stock_app/net.dart' show ApiError;
@@ -37,7 +38,9 @@ Map<String, dynamic> _payload(String no, String at, {bool track = true}) => {
 };
 
 void main() {
-  const day = '2026-12-12';
+  // Today, not a fixed date: the phone keeps only the last few days of its own
+  // bills, so a fixed date stops working a few days after it was written.
+  final day = todayTH();
   setUp(() async {
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
     await LocalCopies.instance.open('u1');
@@ -51,7 +54,7 @@ void main() {
   });
 
   test('a bill sold offline shows as not synced, then as sent', () async {
-    final p = _payload('AB12-000001', '2026-12-12T03:00:00Z');
+    final p = _payload('AB12-000001', '${day}T03:00:00Z');
     Outbox.instance.pending.add(OutboxItem('sale', p));
     keepBill(localSaleJson(p));
     var list = mergeOwnBills(day, const Fetched<Sale>([]));
@@ -60,43 +63,43 @@ void main() {
 
     // sent: the queue is empty and the phone keeps the database's copy
     Outbox.instance.pending.clear();
-    keepBill(_bill('AB12-000001', '2026-12-12T03:00:00Z', id: 41));
+    keepBill(_bill('AB12-000001', '${day}T03:00:00Z', id: 41));
     list = mergeOwnBills(day, const Fetched<Sale>([]));
     expect(list.single.queued, isFalse);
     expect(list.single.id, 41);
   });
 
   test('the database list wins, the phone adds what it lacks, newest first', () {
-    final server = Fetched<Sale>([Sale.fromJson(_bill('X-000009', '2026-12-12T05:00:00Z', id: 9))]);
-    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000002', '2026-12-12T06:00:00Z')));
+    final server = Fetched<Sale>([Sale.fromJson(_bill('X-000009', '${day}T05:00:00Z', id: 9))]);
+    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000002', '${day}T06:00:00Z')));
     // another day's waiting bill stays out
-    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000003', '2026-12-11T06:00:00Z')));
+    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000003', '${addDays(day, -1)}T06:00:00Z')));
     final list = mergeOwnBills(day, server);
     expect(list.map((s) => s.number), ['AB12-000002', 'X-000009']);
   });
 
   test('offline: a newer copy on the phone (a refund) replaces the kept list', () async {
     final keptAt = DateTime.now().subtract(const Duration(minutes: 5));
-    final old = Fetched<Sale>([Sale.fromJson(_bill('AB12-000004', '2026-12-12T02:00:00Z', id: 4))], keptAt);
+    final old = Fetched<Sale>([Sale.fromJson(_bill('AB12-000004', '${day}T02:00:00Z', id: 4))], keptAt);
     keepBill(
       _bill(
         'AB12-000004',
-        '2026-12-12T02:00:00Z',
+        '${day}T02:00:00Z',
         id: 4,
         refunds: [
-          {'refund_id': 1, 'refunded_at': '2026-12-12T04:00:00Z', 'amount': 10, 'items': []},
+          {'refund_id': 1, 'refunded_at': '${day}T04:00:00Z', 'amount': 10, 'items': []},
         ],
       ),
     );
     expect(mergeOwnBills(day, old).single.refunded, 10);
     // online the database's answer is the truth
-    final live = Fetched<Sale>([Sale.fromJson(_bill('AB12-000004', '2026-12-12T02:00:00Z', id: 4))]);
+    final live = Fetched<Sale>([Sale.fromJson(_bill('AB12-000004', '${day}T02:00:00Z', id: 4))]);
     expect(mergeOwnBills(day, live).single.refunded, 0);
   });
 
   test('own bills older than the kept days are dropped', () async {
     LocalCopies.instance.keepBill(_bill('OLD-1', '2026-12-01T02:00:00Z'), day: '2026-12-01', oldestDay: '2026-12-01');
-    LocalCopies.instance.keepBill(_bill('NEW-1', '2026-12-12T02:00:00Z'), day: day, oldestDay: '2026-12-10');
+    LocalCopies.instance.keepBill(_bill('NEW-1', '${day}T02:00:00Z'), day: day, oldestDay: '2026-12-10');
     expect(LocalCopies.instance.billsOf('2026-12-01'), isEmpty);
     expect(LocalCopies.instance.billsOf(day).single['receipt_no'], 'NEW-1');
   });
@@ -110,7 +113,7 @@ void main() {
     expect(await LocalCopies.instance.get('k0'), isNull);
     expect((await LocalCopies.instance.get('k6'))!.data, [big]);
     // the journal is written a moment later; reopening reads it back
-    keepBill(_bill('AB12-000020', '2026-12-12T02:00:00Z', id: 20));
+    keepBill(_bill('AB12-000020', '${day}T02:00:00Z', id: 20));
     await LocalCopies.instance.flush();
     await LocalCopies.instance.open('u1');
     expect(LocalCopies.instance.billsOf(day).single['receipt_no'], 'AB12-000020');
@@ -127,7 +130,7 @@ void main() {
   });
 
   test('a bill the database refused is not shown as a sale; dropping it forgets it', () async {
-    final p = _payload('AB12-000010', '2026-12-12T03:00:00Z');
+    final p = _payload('AB12-000010', '${day}T03:00:00Z');
     final item = OutboxItem('sale', p);
     keepBill(localSaleJson(p));
     // refused while sending: it moves from the queue to "ส่งไม่ได้"
@@ -138,17 +141,17 @@ void main() {
   });
 
   test('a bill already in the database and still queued shows once', () {
-    final p = _payload('AB12-000011', '2026-12-12T03:00:00Z');
+    final p = _payload('AB12-000011', '${day}T03:00:00Z');
     Outbox.instance.pending.add(OutboxItem('sale', p));
     keepBill(localSaleJson(p));
-    final server = Fetched<Sale>([Sale.fromJson(_bill('AB12-000011', '2026-12-12T03:00:00Z', id: 11))]);
+    final server = Fetched<Sale>([Sale.fromJson(_bill('AB12-000011', '${day}T03:00:00Z', id: 11))]);
     final list = mergeOwnBills(day, server);
     expect(list.single.id, 11);
   });
 
   test('history from a kept copy adds the bills sent after it', () {
     final keptAt = DateTime.now().subtract(const Duration(minutes: 5));
-    keepBill({..._bill('AB12-000012', '2026-12-12T03:00:00Z', id: 12), 'sale_items': [
+    keepBill({..._bill('AB12-000012', '${day}T03:00:00Z', id: 12), 'sale_items': [
       {'sale_item_id': 1, 'product_id': 7, 'product_name': 'น้ำ', 'unit': 'item', 'quantity': 3, 'unit_price': 10, 'subtotal': 30},
     ]});
     final m = waitingMoves(from: day, to: day, sentAfter: keptAt);
@@ -158,13 +161,13 @@ void main() {
   });
 
   test('history shows stock taken by bills not sent yet', () {
-    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000005', '2026-12-12T03:00:00Z')));
-    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000006', '2026-12-12T04:00:00Z', track: false)));
+    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000005', '${day}T03:00:00Z')));
+    Outbox.instance.pending.add(OutboxItem('sale', _payload('AB12-000006', '${day}T04:00:00Z', track: false)));
     final m = waitingMoves(from: day, to: day);
     expect(m.single.change, -2);
     expect(m.single.reason, 'sale');
     expect(m.single.note, contains('ยังไม่ซิงค์'));
-    expect(waitingMoves(from: '2026-12-13', to: '2026-12-13'), isEmpty);
+    expect(waitingMoves(from: addDays(day, 1), to: addDays(day, 1)), isEmpty);
     expect(waitingMoves(productId: 8), isEmpty);
   });
 
