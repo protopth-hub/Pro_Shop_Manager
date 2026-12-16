@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "Pro Shop"
+        applicationId = "com.proshop.pos"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
