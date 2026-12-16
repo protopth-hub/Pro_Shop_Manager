@@ -41,14 +41,14 @@ jobs:
         with:
           fetch-depth: 0
       - name: Fresh install
-        run: supabase/tests/run.sh
+        run: bash supabase/tests/run.sh
       - name: Upgrade from the target branch
         if: github.event_name == 'pull_request'
         run: |
           base="origin/${{ github.base_ref }}:supabase/schema.sql"
           if git cat-file -e "$base" 2>/dev/null; then
             git show "$base" > "$RUNNER_TEMP/base.sql"
-            supabase/tests/run.sh "$RUNNER_TEMP/base.sql"
+            bash supabase/tests/run.sh "$RUNNER_TEMP/base.sql"
           else
             echo "The target branch has no schema.sql yet."
           fi
