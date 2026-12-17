@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../beep.dart';
 import '../ui.dart';
 
 /// Shop goods: EAN/UPC on packs, Code 128/39 on shelf labels, QR for own labels.
@@ -119,11 +120,13 @@ class _ScanScreenState extends State<ScanScreen> {
     HapticFeedback.mediumImpact();
     final on = widget.onCode;
     if (on == null) {
+      beep();
       _done = true;
       Navigator.pop(context, code);
       return;
     }
     final r = on(code);
+    beep(ok: r.ok);
     setState(() {
       last = r;
       if (r.ok) count++;

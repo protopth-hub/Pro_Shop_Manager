@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { productSales } from '@/lib/api';
-import { UNIT_LABELS, baht, errorText, qty } from '@/lib/format';
+import { UNIT_LABELS, baht, errorText, profitTone, qty } from '@/lib/format';
 import type { ProductSalesRow } from '@/types/database';
 
 type Sort = 'revenue' | 'profit' | 'quantity';
@@ -52,7 +52,7 @@ export default function ProductSales({ from, to }: { from: string; to: string })
         <p className="text-4xl font-bold tracking-tight tabular-nums">{baht(total.revenue)}</p>
         <p className="mt-1 text-sm text-slate-600">
           กำไร{' '}
-          <span className={`font-semibold tabular-nums ${total.profit < 0 ? 'text-red-600' : 'text-brand'}`}>
+          <span className={`font-semibold tabular-nums ${profitTone(total.profit)}`}>
             {baht(total.profit)}
           </span>{' '}
           ({margin(total)}%)
@@ -85,7 +85,7 @@ export default function ProductSales({ from, to }: { from: string; to: string })
                 <p className="min-w-0 flex-1 truncate text-slate-500">
                   {qty(r.quantity)} {UNIT_LABELS[r.unit] ?? ''} · {r.bills} บิล
                 </p>
-                <p className={`tabular-nums ${r.profit < 0 ? 'text-red-600' : 'text-brand'}`}>
+                <p className={`tabular-nums ${profitTone(r.profit)}`}>
                   กำไร {baht(r.profit)} · {margin(r)}%
                 </p>
               </div>

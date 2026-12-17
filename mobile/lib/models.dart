@@ -21,8 +21,8 @@ const moveLabels = {
   'use': 'ใช้เอง',
   'lost': 'สูญหาย',
   'return': 'คืนผู้ขาย',
-  'transfer_out': 'ส่งไปสาขา',
-  'transfer_in': 'รับจากสาขาหลัก',
+  'transfer_out': 'โอนออก',
+  'transfer_in': 'โอนเข้า',
 };
 const removeReasons = ['waste', 'use', 'lost', 'return'];
 

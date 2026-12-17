@@ -38,6 +38,9 @@
 --     Another branch lists only what it carries (private.carried): goods
 --     the main branch sent it (or it ever moved), plus products whose stock
 --     is not counted. The main branch lists everything.
+--   * v12: the main branch can take stock back from a branch
+--     (pull_back_stock), and a product photo set with set_product_image
+--     shows on the sell screen (tile_mode 'image').
 -- =====================================================================
 
 create table if not exists products (
@@ -1479,7 +1482,10 @@ begin
                                       || v_me.store_id || '/p' || p_product_id || '/[0-9]+\.(jpg|webp)$') then
     raise exception 'ลิงก์รูปไม่ถูกต้อง';
   end if;
-  update products set image_url = v_url, updated_at = now()
+  -- A photo is there to be seen: the sell screen shows it (tile_mode 'image').
+  -- Without a photo the button goes back to colour and shape.
+  update products set image_url = v_url, updated_at = now(),
+                      tile_mode = case when v_url is null then 'color' else 'image' end
   where product_id = p_product_id and store_id = v_me.store_id;
   if not found then
     raise exception 'ไม่พบสินค้า';
@@ -1661,6 +1667,103 @@ begin
   if p_client_id is not null then
     insert into stock_transfers (client_id, store_id, to_branch, lines, created_by)
     values (p_client_id, v_me.store_id, p_to, v_count, v_me.user_id);
+  end if;
+  return v_count;
+end $$;
+
+-- v12 pull_back_stock: the main branch takes goods back from another branch,
+-- the other way round of transfer_stock. Each line leaves p_from's stock
+-- (never below zero) and goes back into the main branch; the main branch keeps
+-- its own cost price. A branch that is switched off can be emptied this way too.
+-- All or nothing.
+-- p_items: [{"product_id": 1, "quantity": 12}, ...]
+-- p_client_id: as in transfer_stock, sending the same one again moves nothing
+-- twice (the branch is kept in stock_transfers.to_branch).
+drop function if exists pull_back_stock(bigint, jsonb, text, uuid);
+create or replace function pull_back_stock(p_from bigint, p_items jsonb, p_note text default null, p_client_id uuid default null)
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_me    staff := private.need('receive');
+  v_main  bigint;
+  v_src   branches%rowtype;
+  v_note  text := private.clean(p_note, 300, 'หมายเหตุ');
+  v_item  record;
+  v_main_row branch_stock%rowtype;
+  v_src_row  branch_stock%rowtype;
+  v_prod  products%rowtype;
+  v_qty   numeric;
+  v_left  numeric;
+  v_got   numeric;
+  v_count integer := 0;
+  v_done  integer;
+begin
+  if p_client_id is not null then
+    -- one at a time per id, so a quick double press waits for the first
+    perform pg_advisory_xact_lock(hashtext('transfer'), hashtext(p_client_id::text));
+    select lines into v_done from stock_transfers where client_id = p_client_id and store_id = v_me.store_id;
+    if found then
+      return v_done;
+    end if;
+  end if;
+  select branch_id into v_main from branches where store_id = v_me.store_id and is_main;
+  select * into v_src from branches where branch_id = p_from and store_id = v_me.store_id;
+  if not found then
+    raise exception 'ไม่พบสาขานี้';
+  end if;
+  if v_src.is_main then
+    raise exception 'เลือกสาขาที่ไม่ใช่สาขาหลัก';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'ไม่มีรายการที่จะดึงกลับ';
+  end if;
+  if jsonb_array_length(p_items) > 300 then
+    raise exception 'รายการมากเกินไป';
+  end if;
+  -- every line on its own must be a real amount (no minus lines netted away)
+  perform private.check_qty(case when round((e->>'quantity')::numeric, 3) > 0 then (e->>'quantity')::numeric else 0 end)
+  from jsonb_array_elements(p_items) e;
+  for v_item in
+    select (e->>'product_id')::bigint as product_id, sum(round((e->>'quantity')::numeric, 3)) as quantity
+    from jsonb_array_elements(p_items) e
+    group by 1
+    order by 1   -- same order every time, so two transfers never deadlock
+  loop
+    v_qty := private.check_qty(v_item.quantity);
+    select * into v_prod from products where product_id = v_item.product_id and store_id = v_me.store_id;
+    if not found then
+      raise exception 'ไม่พบสินค้า';
+    end if;
+    if not v_prod.track_stock then
+      raise exception '% ไม่ได้นับสต็อก ดึงกลับไม่ได้', v_prod.name;
+    end if;
+    -- the main branch first, as transfer_stock does: two transfers never wait on each other
+    select * into v_main_row from branch_stock
+    where product_id = v_item.product_id and branch_id = v_main for update;
+    select * into v_src_row from branch_stock
+    where product_id = v_item.product_id and branch_id = p_from for update;
+    if v_main_row.product_id is null or v_src_row.product_id is null then
+      raise exception 'ไม่พบสินค้า';
+    end if;
+    if v_src_row.stock_quantity < v_qty then
+      raise exception '% ที่ % เหลือไม่พอ (เหลือ %)', v_prod.name, v_src.name, v_src_row.stock_quantity;
+    end if;
+    update branch_stock set stock_quantity = stock_quantity - v_qty, updated_at = now()
+    where product_id = v_item.product_id and branch_id = p_from
+    returning stock_quantity into v_left;
+    update branch_stock set stock_quantity = stock_quantity + v_qty, updated_at = now()
+    where product_id = v_item.product_id and branch_id = v_main
+    returning stock_quantity into v_got;
+    insert into stock_movements (store_id, branch_id, product_id, change, reason, note, balance, unit_cost, created_by)
+    values (v_me.store_id, p_from, v_item.product_id, -v_qty, 'transfer_out',
+            concat_ws(' · ', 'ส่งคืนสาขาหลัก', v_note), v_left, v_src_row.cost_price, v_me.user_id),
+           (v_me.store_id, v_main, v_item.product_id, v_qty, 'transfer_in',
+            concat_ws(' · ', 'รับคืนจาก ' || v_src.name, v_note), v_got, v_src_row.cost_price, v_me.user_id);
+    v_count := v_count + 1;
+  end loop;
+  if p_client_id is not null then
+    insert into stock_transfers (client_id, store_id, to_branch, lines, created_by)
+    values (p_client_id, v_me.store_id, p_from, v_count, v_me.user_id);
   end if;
   return v_count;
 end $$;
@@ -3091,7 +3194,7 @@ begin
                         'shift_open', 'shift_cash', 'shift_close', 'shifts_of_day',
                         'sales_of_day', 'income_summary', 'stock_report', 'product_sales',
                         'refund_sale', 'branch_list', 'save_branch', 'price_table', 'save_branch_prices',
-                        'branch_summary', 'transfer_stock')
+                        'branch_summary', 'transfer_stock', 'pull_back_stock')
   loop
     execute format('revoke execute on function %s from public', f);
     if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -3166,6 +3269,7 @@ begin
     grant execute on function save_branch_prices(jsonb) to authenticated;
     grant execute on function branch_summary(date, date) to authenticated;
     grant execute on function transfer_stock(bigint, jsonb, text, uuid) to authenticated;
+    grant execute on function pull_back_stock(bigint, jsonb, text, uuid) to authenticated;
   end if;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant usage on schema private to service_role;

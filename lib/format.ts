@@ -76,8 +76,8 @@ export const MOVE_LABELS: Record<MoveReason, string> = {
   use: 'ใช้เอง',
   lost: 'สูญหาย',
   return: 'คืนผู้ขาย',
-  transfer_out: 'ส่งไปสาขา',
-  transfer_in: 'รับจากสาขาหลัก',
+  transfer_out: 'โอนออก',
+  transfer_in: 'โอนเข้า',
 };
 
 export const REMOVE_REASONS: RemoveReason[] = ['waste', 'use', 'lost', 'return'];
@@ -132,3 +132,6 @@ export function bahtText(amount: number): string {
 /** Full Thai date with the Buddhist year, e.g. "11 ธันวาคม 2569" (for tax invoices). */
 export const fullDateLabel = (iso: string) =>
   new Date(iso).toLocaleDateString('th-TH', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Colour of a profit figure: green, red when it is a loss. */
+export const profitTone = (v: number) => (v < 0 ? 'text-red-600' : 'text-profit');

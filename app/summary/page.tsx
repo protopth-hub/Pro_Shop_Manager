@@ -23,6 +23,7 @@ import {
   qty,
   timeLabel,
   todayTH,
+  profitTone,
 } from '@/lib/format';
 import type { BranchTotals, Sale, Shift, SummaryRow, TaxInvoice } from '@/types/database';
 
@@ -167,7 +168,7 @@ function Totals({ t }: { t: SummaryRow }) {
       <dl className="rows -mx-4 mt-3 divide-y divide-line text-sm">
         {(t.refunds ?? 0) > 0 && <Row label="คืนเงิน" value={`-${baht(t.refunds ?? 0)}`} tone="text-red-600" />}
         <Row label="ต้นทุน" value={baht(t.cost)} />
-        <Row label="กำไร" value={baht(t.profit)} tone={t.profit < 0 ? 'text-red-600' : 'text-brand'} />
+        <Row label="กำไร" value={baht(t.profit)} tone={profitTone(t.profit)} />
         <Row label={PAYMENT_LABELS.cash} value={baht(t.cash)} />
         <Row label={PAYMENT_LABELS.transfer} value={baht(t.transfer)} />
       </dl>
@@ -485,7 +486,8 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
       <Totals t={totals} />
       {rows && rows.length > 0 && (
         <p className="mb-2 text-sm text-slate-500">
-          เฉลี่ยต่อวันที่ขาย {baht(totals.revenue / rows.length)} · กำไร {baht(totals.profit / rows.length)}
+          เฉลี่ยต่อวันที่ขาย {baht(totals.revenue / rows.length)} · กำไร{' '}
+          <span className={profitTone(totals.profit)}>{baht(totals.profit / rows.length)}</span>
         </p>
       )}
       <h2 className="mb-1 font-semibold">แยกตามวัน</h2>
@@ -507,7 +509,7 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
                     <div className="h-full bg-brand" style={{ width: `${(r.revenue / max) * 100}%` }} />
                   </div>
                   <span className="w-32 text-right text-xs text-slate-500 tabular-nums">
-                    {r.bills} บิล · กำไร {baht(r.profit)}
+                    {r.bills} บิล · กำไร <span className={profitTone(r.profit)}>{baht(r.profit)}</span>
                   </span>
                 </div>
               </button>
@@ -555,7 +557,7 @@ function BranchCompare({ from, to }: { from: string; to: string }) {
                 <div className="h-full bg-brand" style={{ width: `${(Math.max(0, r.revenue) / best) * 100}%` }} />
               </div>
               <p className="mt-1.5 text-sm text-slate-500 tabular-nums">
-                {r.bills} บิล · กำไร <span className={r.profit < 0 ? 'text-red-600' : 'text-ink'}>{baht(r.profit)}</span> · เงินสด{' '}
+                {r.bills} บิล · กำไร <span className={profitTone(r.profit)}>{baht(r.profit)}</span> · เงินสด{' '}
                 {baht(r.cash)} · โอน {baht(r.transfer)}
               </p>
             </Link>

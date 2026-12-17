@@ -15,6 +15,8 @@
   --color-brand: #1f6b40;
   --color-brand-dark: #17542f;
   --color-brand-soft: #e6f1ea;
+  /* profit: a plainer green than the brand colour, so it reads as green */
+  --color-profit: #15803d;
   --color-canvas: #eceef1;
 }
 

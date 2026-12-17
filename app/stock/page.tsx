@@ -37,6 +37,7 @@ import {
   isLow,
   isOut,
   qty,
+  profitTone,
 } from '@/lib/format';
 import type { Branch, Product, ProductUnit, RemoveReason, StockMove } from '@/types/database';
 
@@ -709,7 +710,7 @@ function ProductForm({
           <input inputMode="decimal" type="number" min="0" step="0.01" value={f.cost_price} onChange={set('cost_price')} className="field mt-1" />
         </label>
       </div>
-      {margin !== null && <p className="text-sm text-slate-500">กำไรต่อหน่วย {baht(price - cost)} ({margin}%)</p>}
+      {margin !== null && <p className="text-sm text-slate-500">กำไรต่อหน่วย <span className={profitTone(price - cost)}>{baht(price - cost)}</span> ({margin}%)</p>}
       <div className="grid grid-cols-2 gap-2">
         {!product && (
           <label className="text-sm text-slate-600">

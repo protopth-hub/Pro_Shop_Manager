@@ -122,7 +122,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
         if (!isNew && track && stockEditable && counted != null && counted != p!.stock) {
           await adjustStock(id, counted, 'แก้ในหน้าสินค้า');
         }
-        if (photo != null) {
+        if (photo != null && mode == 'image') {
           await setProductImage(id, photo!, p?.imageUrl);
         } else if (photoRemoved && p?.imageUrl != null) {
           await removeProductImage(id, p!.imageUrl);
@@ -221,7 +221,7 @@ class _ProductEditScreenState extends State<ProductEditScreen> {
           const SizedBox(height: 6),
           Text(
             'กำไร ${baht(pr! - c)} ต่อ$u ($margin%)',
-            style: TextStyle(fontSize: 14, color: pr - c < 0 ? danger : muted),
+            style: TextStyle(fontSize: 14, color: pr - c < 0 ? danger : profitGreen),
           ),
         ],
         gap,

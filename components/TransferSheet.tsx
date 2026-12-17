@@ -2,35 +2,44 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Sheet from '@/components/Sheet';
-import { priceTable, transferStock } from '@/lib/api';
+import { priceTable, pullBackStock, transferStock } from '@/lib/api';
 import { UNIT_LABELS, errorText, qty } from '@/lib/format';
 import type { Branch, PriceRow } from '@/types/database';
+
+export type TransferMode = 'send' | 'pull';
 
 /**
  * v11: the main branch is the store room. Filling up another branch sends
  * goods from the main branch: its stock goes down by the same amount.
+ * v12: the other way round, goods can be pulled back from a branch into the
+ * main branch.
  */
 export default function TransferSheet({
   branches,
   to: firstTo,
+  mode: firstMode = 'send',
   onClose,
   onDone,
   onError,
 }: {
   branches: Branch[];
   to: number | null;
+  mode?: TransferMode;
   onClose: () => void;
   onDone: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
   const main = branches.find((b) => b.is_main) ?? null;
   const targets = branches.filter((b) => !b.is_main && b.is_active);
+  const [mode, setMode] = useState<TransferMode>(firstMode);
+  const pull = mode === 'pull';
   const [to, setTo] = useState<number | null>(firstTo ?? targets[0]?.branch_id ?? null);
   // every product the shop counts, with its stock at each branch (the main
   // branch is the store room, so it may hold goods it does not sell itself)
   const [table, setTable] = useState<PriceRow[] | null>(null);
-  // made once per sheet: pressing send again after a lost answer moves nothing twice
-  const [clientId] = useState(() => crypto.randomUUID());
+  // made once per sheet (and again when the direction changes): pressing the
+  // button again after a lost answer moves nothing twice
+  const [clientId, setClientId] = useState(() => crypto.randomUUID());
   const [amounts, setAmounts] = useState<Record<number, string>>({});
   const [find, setFind] = useState('');
   const [note, setNote] = useState('');
@@ -40,24 +49,31 @@ export default function TransferSheet({
   useEffect(() => {
     let live = true;
     priceTable()
-      .then((rows) => live && setTable(rows.filter((r) => r.is_active && r.track_stock)))
+      .then((rows) => live && setTable(rows.filter((r) => r.track_stock)))
       .catch((e) => live && setError(errorText(e)));
     return () => {
       live = false;
     };
   }, []);
 
-  type Line = { product_id: number; name: string; category: string; unit: PriceRow['unit']; main: number; there: number };
+  // src is the stock of the branch the goods leave, dst the stock of the one they go to
+  type Line = { product_id: number; name: string; category: string; unit: PriceRow['unit']; src: number; dst: number };
   const from = useMemo<Line[] | null>(() => {
     if (!table || !main) return null;
     return table.flatMap((r) => {
       const m = r.branches.find((b) => b.branch_id === main.branch_id);
       const d = r.branches.find((b) => b.branch_id === to);
+      if (!m || !d) return [];
+      const base = { product_id: r.product_id, name: r.name, category: r.category, unit: r.unit };
+      if (pull) {
+        // only what the branch holds
+        return d.stock_quantity > 0 ? [{ ...base, src: d.stock_quantity, dst: m.stock_quantity }] : [];
+      }
       // only what the branch sells, and what the store room has or had
-      if (!m || !d || !d.is_sold) return [];
-      return [{ product_id: r.product_id, name: r.name, category: r.category, unit: r.unit, main: m.stock_quantity, there: d.stock_quantity }];
+      if (!r.is_active || !d.is_sold) return [];
+      return [{ ...base, src: m.stock_quantity, dst: d.stock_quantity }];
     });
-  }, [table, main, to]);
+  }, [table, main, to, pull]);
 
   const shown = useMemo(() => {
     const q = find.trim().toLowerCase();
@@ -69,44 +85,92 @@ export default function TransferSheet({
   const lines = Object.entries(amounts)
     .map(([id, v]) => ({ product_id: Number(id), quantity: Number(v) }))
     .filter((l) => Number.isFinite(l.quantity) && l.quantity > 0);
-  const over = lines.find((l) => l.quantity > (from?.find((p) => p.product_id === l.product_id)?.main ?? 0));
+  const over = lines.find((l) => l.quantity > (from?.find((p) => p.product_id === l.product_id)?.src ?? 0));
   const dest = targets.find((b) => b.branch_id === to);
 
+  const switchMode = (m: TransferMode) => {
+    if (m === mode) return;
+    setMode(m);
+    setAmounts({});
+    setClientId(crypto.randomUUID());
+  };
+
   const send = async () => {
-    if (!to || !dest) return onError('เลือกสาขาที่จะส่งไป');
-    if (!lines.length) return onError('ใส่จำนวนที่จะส่งอย่างน้อย 1 รายการ');
+    if (!to || !dest) return onError(pull ? 'เลือกสาขาที่จะดึงของกลับ' : 'เลือกสาขาที่จะส่งไป');
+    if (!lines.length) return onError(pull ? 'ใส่จำนวนที่จะดึงกลับอย่างน้อย 1 รายการ' : 'ใส่จำนวนที่จะส่งอย่างน้อย 1 รายการ');
     if (over) {
       const p = from?.find((x) => x.product_id === over.product_id);
-      return onError(`${p?.name ?? 'สินค้า'} ที่สาขาหลักเหลือไม่พอ`);
+      return onError(`${p?.name ?? 'สินค้า'} ที่${pull ? dest.name : (main?.name ?? 'สาขาหลัก')}เหลือไม่พอ`);
     }
     setBusy(true);
     try {
-      const n = await transferStock(to, lines, note.trim() || null, clientId);
-      onDone(`ส่ง ${n} รายการไป ${dest.name} แล้ว`);
+      if (pull) {
+        const n = await pullBackStock(to, lines, note.trim() || null, clientId);
+        onDone(`ดึงกลับ ${n} รายการจาก ${dest.name} แล้ว`);
+      } else {
+        const n = await transferStock(to, lines, note.trim() || null, clientId);
+        onDone(`ส่ง ${n} รายการไป ${dest.name} แล้ว`);
+      }
     } catch (e) {
       onError(errorText(e));
       setBusy(false);
     }
   };
 
+  const doLabel = pull ? 'ดึงกลับ' : 'ส่ง';
+
   return (
     <Sheet
-      title="เติมสต็อกจากสาขาหลัก"
+      title={pull ? 'ดึงของกลับสาขาหลัก' : 'เติมสต็อกจากสาขาหลัก'}
       onClose={onClose}
       footer={
         <button className="btn-primary w-full" disabled={busy || !lines.length || !!over || !dest} onClick={send}>
-          {busy ? 'กำลังส่ง…' : lines.length ? `ส่ง ${lines.length} รายการไป ${dest?.name ?? ''}` : 'ใส่จำนวนที่จะส่ง'}
+          {busy
+            ? pull
+              ? 'กำลังดึงกลับ…'
+              : 'กำลังส่ง…'
+            : lines.length
+              ? pull
+                ? `ดึงกลับ ${lines.length} รายการจาก ${dest?.name ?? ''}`
+                : `ส่ง ${lines.length} รายการไป ${dest?.name ?? ''}`
+              : `ใส่จำนวนที่จะ${doLabel}`}
         </button>
       }
     >
+      <div className="mb-3 flex gap-2" role="radiogroup" aria-label="ส่งของหรือดึงกลับ">
+        <button
+          role="radio"
+          aria-checked={!pull}
+          className={`seg ${!pull ? 'seg-on' : ''}`}
+          onClick={() => switchMode('send')}
+        >
+          ส่งไปสาขา
+        </button>
+        <button
+          role="radio"
+          aria-checked={pull}
+          className={`seg ${pull ? 'seg-on' : ''}`}
+          onClick={() => switchMode('pull')}
+        >
+          ดึงกลับสาขาหลัก
+        </button>
+      </div>
       <p className="mb-3 text-sm text-slate-500">
-        ของที่ส่งจะหักออกจากสต็อกของ{main?.name ?? 'สาขาหลัก'} และเพิ่มให้สาขาปลายทางในราคาทุนเดียวกัน
+        {pull
+          ? `ของที่ดึงกลับจะหักออกจากสต็อกของสาขาที่เลือก และเพิ่มให้${main?.name ?? 'สาขาหลัก'} (ราคาทุนของสาขาหลักไม่เปลี่ยน)`
+          : `ของที่ส่งจะหักออกจากสต็อกของ${main?.name ?? 'สาขาหลัก'} และเพิ่มให้สาขาปลายทางในราคาทุนเดียวกัน`}
       </p>
       {targets.length === 0 ? (
-        <p className="py-4 text-slate-500">ยังไม่มีสาขาอื่นให้ส่งไป เพิ่มสาขาได้ที่หน้าสาขา</p>
+        <p className="py-4 text-slate-500">
+          {pull ? 'ยังไม่มีสาขาอื่นให้ดึงของกลับ' : 'ยังไม่มีสาขาอื่นให้ส่งไป'} เพิ่มสาขาได้ที่หน้าสาขา
+        </p>
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap gap-2" role="radiogroup" aria-label="ส่งไปสาขา">
+          <div
+            className="mb-3 flex flex-wrap gap-2"
+            role="radiogroup"
+            aria-label={pull ? 'ดึงกลับจากสาขา' : 'ส่งไปสาขา'}
+          >
             {targets.map((b) => (
               <button
                 key={b.branch_id}
@@ -135,13 +199,13 @@ export default function TransferSheet({
             <ul className="rows divide-y divide-line">
               <li className="flex gap-3 bg-canvas px-3 py-1.5 text-xs font-semibold text-slate-500">
                 <span className="flex-1">สินค้า</span>
-                <span className="w-24 text-right">หลัก → ปลายทาง</span>
-                <span className="w-20 text-right">ส่ง</span>
+                <span className="w-24 text-right">{pull ? 'สาขา → หลัก' : 'หลัก → ปลายทาง'}</span>
+                <span className="w-20 text-right">{doLabel}</span>
               </li>
               {shown.map((p) => {
                 const v = amounts[p.product_id] ?? '';
                 const n = Number(v) || 0;
-                const short = n > p.main;
+                const short = n > p.src;
                 return (
                   <li key={p.product_id} className={`flex items-center gap-3 px-3 py-2 ${n > 0 ? 'bg-brand-soft' : ''}`}>
                     <div className="min-w-0 flex-1">
@@ -149,16 +213,14 @@ export default function TransferSheet({
                       <p className="text-xs text-slate-500">{UNIT_LABELS[p.unit]}</p>
                     </div>
                     <p className="w-24 text-right text-sm tabular-nums">
-                      <span className={p.main - n < 0 ? 'font-semibold text-red-600' : ''}>
-                        {qty(p.main - n)}
-                      </span>
+                      <span className={p.src - n < 0 ? 'font-semibold text-red-600' : ''}>{qty(p.src - n)}</span>
                       <span className="text-slate-400"> → </span>
-                      <span className={n > 0 ? 'font-semibold text-brand' : ''}>{qty(p.there + n)}</span>
+                      <span className={n > 0 ? 'font-semibold text-brand' : ''}>{qty(p.dst + n)}</span>
                     </p>
                     <input
                       className={`field w-20 px-2 py-1.5 text-right ${short ? 'border-red-500' : ''}`}
                       inputMode="decimal"
-                      aria-label={`จำนวน ${p.name} ที่จะส่ง`}
+                      aria-label={`จำนวน ${p.name} ที่จะ${doLabel}`}
                       placeholder="0"
                       value={v}
                       onChange={(e) => setAmounts({ ...amounts, [p.product_id]: e.target.value.replace(/[^0-9.]/g, '') })}
@@ -166,7 +228,11 @@ export default function TransferSheet({
                   </li>
                 );
               })}
-              {!shown.length && <li className="px-3 py-4 text-slate-500">ไม่พบสินค้า</li>}
+              {!shown.length && (
+                <li className="px-3 py-4 text-slate-500">
+                  {pull && !(from ?? []).length ? `${dest?.name ?? 'สาขานี้'} ไม่มีสินค้าเหลือให้ดึงกลับ` : 'ไม่พบสินค้า'}
+                </li>
+              )}
             </ul>
           )}
           <label className="mt-3 block text-sm text-slate-600">

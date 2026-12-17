@@ -183,7 +183,7 @@ class _Totals extends StatelessWidget {
         Divider(),
         if (t.refunds > 0) row('คืนเงิน', '-${baht(t.refunds)}', danger),
         row('ต้นทุน', baht(t.cost)),
-        row('กำไร', baht(t.profit), t.profit < 0 ? danger : brand),
+        row('กำไร', baht(t.profit), profitColor(t.profit)),
         row(paymentLabels['cash']!, baht(t.cash)),
         row(paymentLabels['transfer']!, baht(t.transfer)),
         SizedBox(height: 18),
@@ -439,8 +439,11 @@ class _MonthViewState extends State<_MonthView> {
           if (r != null && r.isNotEmpty)
             Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'เฉลี่ยต่อวันที่ขาย ${baht(t.revenue / r.length)} · กำไร ${baht(t.profit / r.length)}',
+              child: Text.rich(
+                TextSpan(
+                  text: 'เฉลี่ยต่อวันที่ขาย ${baht(t.revenue / r.length)} · กำไร ',
+                  children: [TextSpan(text: baht(t.profit / r.length), style: TextStyle(color: profitColor(t.profit)))],
+                ),
                 style: TextStyle(fontSize: 14, color: muted),
               ),
             ),
@@ -485,8 +488,11 @@ class _MonthViewState extends State<_MonthView> {
                             ),
                           ),
                           SizedBox(width: 8),
-                          Text(
-                            '${x.bills} บิล · กำไร ${baht(x.profit)}',
+                          Text.rich(
+                            TextSpan(
+                              text: '${x.bills} บิล · กำไร ',
+                              children: [TextSpan(text: baht(x.profit), style: TextStyle(color: profitColor(x.profit)))],
+                            ),
                             style: TextStyle(fontSize: 12, color: muted, fontFeatures: tabular),
                           ),
                         ],
@@ -575,7 +581,7 @@ class _ProductSalesState extends State<_ProductSales> {
                     children: [
                       TextSpan(
                         text: baht(profit),
-                        style: TextStyle(fontWeight: FontWeight.w700, color: profit < 0 ? danger : brand),
+                        style: TextStyle(fontWeight: FontWeight.w700, color: profitColor(profit)),
                       ),
                       TextSpan(text: ' ($margin%)'),
                     ],
@@ -645,7 +651,7 @@ class _ProductSalesState extends State<_ProductSales> {
                                 'กำไร ${baht(r[k].profit)} · ${r[k].margin}%',
                                 style: TextStyle(
                                   fontSize: 14,
-                                  color: r[k].profit < 0 ? danger : brand,
+                                  color: profitColor(r[k].profit),
                                   fontFeatures: tabular,
                                 ),
                               ),

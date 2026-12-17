@@ -22,6 +22,7 @@ import {
   qty,
   timeLabel,
   todayTH,
+  profitTone,
 } from '@/lib/format';
 import type { Branch, BranchTotals, Product, ProductSalesRow, Sale, SummaryRow } from '@/types/database';
 
@@ -59,7 +60,7 @@ function BranchPage() {
   const [range, setRange] = useState<Range>(7);
   const [tab, setTab] = useState<Tab>('stock');
   const [editing, setEditing] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<false | 'send' | 'pull'>(false);
   const [stamp, setStamp] = useState(0); // bumps after a change, so everything loads again
   const toast = useToast();
 
@@ -147,7 +148,9 @@ function BranchPage() {
               key={stamp}
               branch={branch}
               hasOthers={(list ?? []).some((b) => !b.is_main && b.is_active)}
-              onSend={() => setSending(true)}
+              canPull={branch.is_main ? (list ?? []).some((b) => !b.is_main && b.is_active) : branch.is_active}
+              onSend={() => setSending('send')}
+              onPull={() => setSending('pull')}
               onManage={() => {
                 setBranch('stock', branch.is_main ? null : branch.branch_id);
                 router.push('/stock');
@@ -176,6 +179,7 @@ function BranchPage() {
         <TransferSheet
           branches={list}
           to={branch.is_main ? null : branch.branch_id}
+          mode={sending}
           onClose={() => setSending(false)}
           onDone={(msg) => {
             setSending(false);
@@ -215,7 +219,7 @@ function Overview({ branchId, name, from, to, days }: { branchId: number; name: 
     <>
       <section className="card grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
         <Kpi label="ยอดขาย" value={t ? baht(t.revenue) : '—'} strong />
-        <Kpi label="กำไร" value={t ? baht(t.profit) : '—'} tone={t && t.profit < 0 ? 'text-red-600' : ''} />
+        <Kpi label="กำไร" value={t ? baht(t.profit) : '—'} tone={t ? profitTone(t.profit) : ''} />
         <Kpi label="บิล" value={t ? String(t.bills) : '—'} sub={t && t.refunds ? `คืนเงิน ${baht(t.refunds)}` : undefined} />
         <Kpi
           label="มูลค่าสต็อกตอนนี้"
@@ -253,12 +257,16 @@ type StockFilter = 'all' | 'low' | 'out';
 function StockTab({
   branch,
   hasOthers,
+  canPull,
   onSend,
+  onPull,
   onManage,
 }: {
   branch: Branch;
   hasOthers: boolean;
+  canPull: boolean;
   onSend: () => void;
+  onPull: () => void;
   onManage: () => void;
 }) {
   const [items, setItems] = useState<Product[] | null>(null);
@@ -290,6 +298,11 @@ function StockTab({
         {(branch.is_main ? hasOthers : branch.is_active) && (
           <button className="btn-primary py-2 text-sm" onClick={onSend}>
             {branch.is_main ? 'ส่งของไปสาขาอื่น' : 'เติมสต็อกจากสาขาหลัก'}
+          </button>
+        )}
+        {canPull && (
+          <button className="btn-ghost py-2 text-sm" onClick={onPull}>
+            {branch.is_main ? 'ดึงของกลับจากสาขา' : 'ดึงของกลับสาขาหลัก'}
           </button>
         )}
         <button className="btn-ghost py-2 text-sm" onClick={onManage}>
@@ -490,7 +503,7 @@ function BestTab({ branchId, from, to }: { branchId: number; from: string; to: s
                 <div className="h-full bg-brand" style={{ width: `${(Math.max(0, r.revenue) / best) * 100}%` }} />
               </div>
               <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                ขาย {qty(r.quantity)} {UNIT_LABELS[r.unit]} · {r.bills} บิล · กำไร {baht(r.profit)}
+                ขาย {qty(r.quantity)} {UNIT_LABELS[r.unit]} · {r.bills} บิล · กำไร <span className={profitTone(r.profit)}>{baht(r.profit)}</span>
               </p>
             </li>
           ))}

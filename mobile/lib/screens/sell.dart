@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../beep.dart';
 import '../bills.dart';
 import '../format.dart';
 import '../layout.dart';
@@ -190,6 +191,7 @@ class _SellScreenState extends State<SellScreen> {
     if (p == null) {
       // looks like a scanned code: say so, and select it so the next scan replaces it
       if (!code.contains(' ') && code.length >= 6) {
+        beep(ok: false);
         toast(context, 'ไม่พบสินค้า รหัส $code', error: true);
         search.selection = TextSelection(baseOffset: 0, extentOffset: search.text.length);
       }
@@ -197,6 +199,7 @@ class _SellScreenState extends State<SellScreen> {
     }
     _scannerUsed = true;
     if (_busy()) return; // keep the code in the box; Enter again once saved
+    beep(ok: !(p.isOut && Outbox.instance.online));
     setState(search.clear);
     tapProduct(p);
   }

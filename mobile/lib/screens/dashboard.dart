@@ -414,7 +414,11 @@ class _OverviewViewState extends State<OverviewView> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   metricText(m, v),
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: m == Metric.profit ? profitColor(v) : ink,
+                  ),
                 ),
               ),
               Text(change, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tone)),
@@ -548,7 +552,7 @@ class _OverviewViewState extends State<OverviewView> {
               Text(x.label, style: cell),
               Text('${x.now.bills}', style: cell),
               Text(baht(x.now.revenue), style: cell.copyWith(fontWeight: FontWeight.w600)),
-              Text(baht(x.now.profit), style: cell.copyWith(color: x.now.profit < 0 ? danger : ink)),
+              Text(baht(x.now.profit), style: cell.copyWith(color: profitColor(x.now.profit))),
             ]),
       ],
     );

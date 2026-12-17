@@ -93,6 +93,12 @@ Color get warnInk => pal.warnInk;
 Color get brandFill => pal.brandFill;
 Color get dangerFill => pal.dangerFill;
 
+/// Profit: a clear green (darker on white, lighter in the dark look).
+Color get profitGreen => isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+
+/// Colour of a profit figure: green, red when it is a loss.
+Color profitColor(double v) => v < 0 ? danger : profitGreen;
+
 final tabular = [FontFeature.tabularFigures()];
 final square = RoundedRectangleBorder(borderRadius: BorderRadius.zero);
 

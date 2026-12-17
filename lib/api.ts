@@ -534,3 +534,15 @@ export function transferStock(
     db().rpc('transfer_stock', { p_to: toBranch, p_items: items, p_note: note, p_client_id: clientId })
   );
 }
+
+/** The main branch takes goods back from a branch: the branch's stock goes down, main's up. */
+export function pullBackStock(
+  fromBranch: number,
+  items: { product_id: number; quantity: number }[],
+  note: string | null,
+  clientId: string
+) {
+  return unwrap<number>(
+    db().rpc('pull_back_stock', { p_from: fromBranch, p_items: items, p_note: note, p_client_id: clientId })
+  );
+}

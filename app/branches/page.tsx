@@ -8,7 +8,7 @@ import BranchTabs from '@/components/BranchTabs';
 import TransferSheet from '@/components/TransferSheet';
 import { useToast } from '@/components/Toast';
 import { branchIncome, branchSummary, listBranches } from '@/lib/api';
-import { addDays, baht, errorText, todayTH } from '@/lib/format';
+import { addDays, baht, errorText, profitTone, todayTH } from '@/lib/format';
 import type { Branch, BranchTotals } from '@/types/database';
 
 /**
@@ -86,7 +86,7 @@ export default function BranchesPage() {
           <section className="card mb-4 grid grid-cols-3 divide-x divide-line">
             <Stat label="ทุกสาขาวันนี้" value={baht(all.revenue)} strong />
             <Stat label="บิล" value={String(all.bills)} />
-            <Stat label="กำไร" value={baht(all.profit)} tone={all.profit < 0 ? 'text-red-600' : ''} />
+            <Stat label="กำไร" value={baht(all.profit)} tone={profitTone(all.profit)} />
           </section>
         )}
 
@@ -200,7 +200,7 @@ function BranchBlock({
             <p className="text-right text-sm text-slate-500 tabular-nums">
               {t.bills} บิล
               <br />
-              กำไร <span className={t.profit < 0 ? 'text-red-600' : 'text-ink'}>{baht(t.profit)}</span>
+              กำไร <span className={profitTone(t.profit)}>{baht(t.profit)}</span>
             </p>
           )}
         </div>
