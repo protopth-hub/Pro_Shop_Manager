@@ -1,3 +1,5 @@
 # Cloudflare Pages redirects. Selling happens in the phone app; the website is the back office.
 /       /stock    302
 /admin  /summary  302
+# the stock report is now a tab of the report page
+/stock/report  /summary  302

@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useProfile } from '@/components/AuthGate';
 import BranchPicker from '@/components/BranchPicker';
+import LossSection from '@/components/LossSection';
 import ProductSales from '@/components/ProductSales';
+import StockReportView from '@/components/StockReportView';
 import { IssueTaxInvoiceSheet, TaxInvoicePrint } from '@/components/TaxInvoice';
 import { useToast } from '@/components/Toast';
 import VatReport from '@/components/VatReport';
@@ -27,11 +29,12 @@ import {
 } from '@/lib/format';
 import type { BranchTotals, Sale, Shift, SummaryRow, TaxInvoice } from '@/types/database';
 
-type Mode = 'day' | 'month' | 'product' | 'vat';
+type Mode = 'day' | 'month' | 'product' | 'stock' | 'vat';
 const MODES: { key: Mode; label: string }[] = [
   { key: 'day', label: 'รายวัน' },
   { key: 'month', label: 'รายเดือน' },
   { key: 'product', label: 'รายสินค้า' },
+  { key: 'stock', label: 'สต็อก' },
   { key: 'vat', label: 'ภาษีขาย' },
 ];
 
@@ -117,6 +120,8 @@ export default function SummaryPage() {
           </p>
         ) : mode === 'vat' ? (
           <VatReport key={month} month={month} />
+        ) : mode === 'stock' ? (
+          <StockReportView key={month} month={month} />
         ) : mode === 'product' ? (
           byDay ? <ProductSales from={day} to={day} /> : <ProductSales from={`${month}-01`} to={monthEnd(month)} />
         ) : mode === 'day' ? (
@@ -256,6 +261,7 @@ function DayView({ day }: { day: string }) {
   return (
     <>
       <Totals t={totals} />
+      <LossSection from={day} to={day} profit={totals.profit} />
       {shifts.length > 0 && <Shifts list={shifts} />}
       <h2 className="mb-1 font-semibold">รายการขาย</h2>
       {sales === null ? (
@@ -484,6 +490,7 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
     <>
       {error && <p className="my-3 border-l-2 border-red-600 pl-3 text-sm text-red-700">โหลดไม่สำเร็จ: {error}</p>}
       <Totals t={totals} />
+      <LossSection from={`${month}-01`} to={monthEnd(month)} profit={totals.profit} />
       {rows && rows.length > 0 && (
         <p className="mb-2 text-sm text-slate-500">
           เฉลี่ยต่อวันที่ขาย {baht(totals.revenue / rows.length)} · กำไร{' '}

@@ -231,6 +231,16 @@ export interface StockReportRow {
   transferred: number; // v11: + arrived from / − sent from the main branch
 }
 
+/** v12: money lost on goods taken out of stock (one row per reason and product); loss is what they cost. */
+export interface StockLossRow {
+  reason: 'waste' | 'lost' | 'use' | 'adjust';
+  product_id: number;
+  name: string;
+  unit: ProductUnit;
+  quantity: number;
+  loss: number;
+}
+
 export interface ProductSalesRow {
   product_id: number;
   name: string;

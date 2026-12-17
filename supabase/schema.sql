@@ -41,6 +41,8 @@
 --   * v12: the main branch can take stock back from a branch
 --     (pull_back_stock), and a product photo set with set_product_image
 --     shows on the sell screen (tile_mode 'image').
+--   * v12: stock_losses, the money lost on goods taken out of stock
+--     (spoiled, lost, own use, stock-count shortages), for the report pages.
 -- =====================================================================
 
 create table if not exists products (
@@ -3073,6 +3075,44 @@ begin
   order by p.category, p.name;
 end $$;
 
+-- v12 stock_losses: the money that went out with goods taken out of stock for a reason other
+-- than a sale, at what the goods cost: spoiled (waste), lost, own use, and what a stock count
+-- found missing (adjust: only the counts that came up short; a count that finds more is not
+-- put against the loss, so setting a first count does not make the profit look bigger).
+-- Goods returned to the supplier are not a loss and are left out. Biggest loss first.
+-- p_branch: as in income_summary (null = the main branch, 0 = every branch together).
+drop function if exists stock_losses(date, date, bigint);
+create function stock_losses(p_from date, p_to date, p_branch bigint default null)
+returns table (
+  reason      text,
+  product_id  bigint,
+  name        text,
+  unit        text,
+  quantity    numeric,
+  loss        numeric
+)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  v_me staff := private.need('reports');
+  v_br bigint := private.branch_for(v_me, p_branch, true);
+begin
+  return query
+  select sm.reason, sm.product_id, p.name, p.unit,
+         -sum(sm.change),
+         round(-sum(sm.change * coalesce(sm.unit_cost, 0)), 2)
+  from stock_movements sm
+  join products p on p.product_id = sm.product_id
+  where sm.store_id = v_me.store_id
+    and (v_br is null or sm.branch_id = v_br)
+    and sm.reason in ('waste', 'lost', 'use', 'adjust')
+    and (sm.reason <> 'adjust' or sm.change < 0)
+    and sm.created_at >= (p_from::timestamp at time zone 'Asia/Bangkok')
+    and sm.created_at <  ((p_to + 1)::timestamp at time zone 'Asia/Bangkok')
+  group by sm.reason, sm.product_id, p.name, p.unit
+  order by 6 desc, p.name;
+end $$;
+
 -- product_sales: what each product sold between two Thai dates (inclusive),
 -- completed sales only. A bill discount is shared over its lines by line
 -- value, so the totals here add up to income_summary.
@@ -3192,7 +3232,7 @@ begin
                         'register_device', 'device_list', 'save_device', 'issue_tax_invoice',
                         'cancel_tax_invoice', 'vat_report',
                         'shift_open', 'shift_cash', 'shift_close', 'shifts_of_day',
-                        'sales_of_day', 'income_summary', 'stock_report', 'product_sales',
+                        'sales_of_day', 'income_summary', 'stock_report', 'stock_losses', 'product_sales',
                         'refund_sale', 'branch_list', 'save_branch', 'price_table', 'save_branch_prices',
                         'branch_summary', 'transfer_stock', 'pull_back_stock')
   loop
@@ -3262,6 +3302,7 @@ begin
     grant execute on function sales_of_day(date, bigint) to authenticated;
     grant execute on function income_summary(date, date, text, bigint) to authenticated;
     grant execute on function stock_report(date, date, bigint) to authenticated;
+    grant execute on function stock_losses(date, date, bigint) to authenticated;
     grant execute on function product_sales(date, date, bigint) to authenticated;
     grant execute on function branch_list() to authenticated;
     grant execute on function save_branch(jsonb) to authenticated;

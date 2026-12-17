@@ -8,7 +8,6 @@ const TABS = [
   { href: '/stock', label: 'สินค้า' },
   { href: '/stock/moves', label: 'ประวัติ' },
   { href: '/stock/buy', label: 'ต้องซื้อ' },
-  { href: '/stock/report', label: 'รายงาน' },
 ];
 
 /** Second row of tabs inside the stock section, under the branch choice (v10). */
@@ -17,7 +16,7 @@ export default function StockTabs({ badge }: { badge?: number }) {
   return (
     <>
       <BranchPicker kind="stock" className="border-b border-line px-4 py-2" />
-      <div className="grid grid-cols-4 border-b border-line bg-white">
+      <div className="grid grid-cols-3 border-b border-line bg-white">
         {TABS.map(({ href, label }) => {
           const active = path === href;
           return (

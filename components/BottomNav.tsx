@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 // Back office only: selling happens in the phone app.
 const TABS = [
   { href: '/stock', label: 'สต็อก' },
-  { href: '/summary', label: 'สรุปรายได้' },
+  { href: '/summary', label: 'รายงาน' },
   { href: '/branches', label: 'สาขา' },
   { href: '/users', label: 'ผู้ใช้' },
 ];

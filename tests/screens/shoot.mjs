@@ -19,7 +19,7 @@ const SIZES = [
   { name: 'tablet-landscape', width: 1024, height: 768 },
   { name: 'desktop', width: 1280, height: 800 },
 ];
-const WEB_PAGES = ['/stock', '/stock/moves', '/stock/buy', '/stock/report', '/summary', '/users', '/branches', '/branches/prices'];
+const WEB_PAGES = ['/stock', '/stock/moves', '/stock/buy', '/summary', '/users', '/branches', '/branches/prices'];
 
 const problems = [];
 const warnings = [];

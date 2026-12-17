@@ -23,6 +23,7 @@ import type {
   Sale,
   Shift,
   StockMove,
+  StockLossRow,
   StockReportRow,
   SummaryRow,
   TaxInvoice,
@@ -390,11 +391,23 @@ export async function productMoves(productId: number, limit = 50): Promise<Stock
 }
 
 /** In / out / opening / closing per product between two Thai dates (inclusive). */
-export async function stockReport(from: string, to: string): Promise<StockReportRow[]> {
-  const rows = await unwrap<StockReportRow[]>(db().rpc('stock_report', { p_from: from, p_to: to, ...sb() }));
+export async function stockReport(
+  from: string,
+  to: string,
+  by: 'stock' | 'report' = 'stock' // whose branch choice: the stock pages' or the report pages'
+): Promise<StockReportRow[]> {
+  const rows = await unwrap<StockReportRow[]>(
+    db().rpc('stock_report', { p_from: from, p_to: to, ...(by === 'report' ? rb() : sb()) })
+  );
   return rows.map((r) =>
     num(r, ['cost_price', 'opening', 'received', 'received_value', 'sold', 'removed', 'removed_value', 'adjusted', 'closing', 'transferred'])
   );
+}
+
+/** v12: money lost on goods taken out of stock (spoiled, lost, own use, short in a count), biggest first. */
+export async function stockLosses(from: string, to: string): Promise<StockLossRow[]> {
+  const rows = await unwrap<StockLossRow[]>(db().rpc('stock_losses', { p_from: from, p_to: to, ...rb() }));
+  return rows.map((r) => num(r, ['quantity', 'loss']));
 }
 
 // ---------------------------------------------------------------------
