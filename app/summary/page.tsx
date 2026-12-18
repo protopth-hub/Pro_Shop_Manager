@@ -5,12 +5,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { useProfile } from '@/components/AuthGate';
 import BranchPicker from '@/components/BranchPicker';
 import LossSection from '@/components/LossSection';
+import NetProfitChart, { type ProfitDay } from '@/components/NetProfitChart';
 import ProductSales from '@/components/ProductSales';
 import StockReportView from '@/components/StockReportView';
 import { IssueTaxInvoiceSheet, TaxInvoicePrint } from '@/components/TaxInvoice';
 import { useToast } from '@/components/Toast';
 import VatReport from '@/components/VatReport';
-import { branchSummary, cancelTaxInvoice, incomeSummary, refundSale, salesOfDay, shiftsOfDay } from '@/lib/api';
+import {
+  branchSummary,
+  cancelTaxInvoice,
+  incomeSummary,
+  lossByPeriod,
+  refundSale,
+  salesOfDay,
+  shiftsOfDay,
+} from '@/lib/api';
 import { useReportBranch } from '@/lib/branch';
 import {
   PAYMENT_LABELS,
@@ -27,7 +36,7 @@ import {
   todayTH,
   profitTone,
 } from '@/lib/format';
-import type { BranchTotals, Sale, Shift, SummaryRow, TaxInvoice } from '@/types/database';
+import type { BranchTotals, LossPeriodRow, Sale, Shift, SummaryRow, TaxInvoice } from '@/types/database';
 
 type Mode = 'day' | 'month' | 'product' | 'stock' | 'vat';
 const MODES: { key: Mode; label: string }[] = [
@@ -471,6 +480,7 @@ function Shifts({ list }: { list: Shift[] }) {
 
 function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: string) => void }) {
   const [rows, setRows] = useState<SummaryRow[] | null>(null);
+  const [lost, setLost] = useState<LossPeriodRow[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -478,6 +488,10 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
     incomeSummary(`${month}-01`, monthEnd(month), 'day')
       .then((r) => live && (setRows(r), setError(null)))
       .catch((e) => live && (setError(errorText(e)), setRows([])));
+    // the money lost per day is a bonus for the chart: without it (a database not updated yet) there is none
+    lossByPeriod(`${month}-01`, monthEnd(month), 'day')
+      .then((r) => live && setLost(r))
+      .catch(() => live && setLost([]));
     return () => {
       live = false;
     };
@@ -485,12 +499,36 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
 
   const totals = sumRows(rows ?? []);
   const max = Math.max(1, ...(rows ?? []).map((r) => r.revenue));
+  // every day of the month up to today, with its profit and what was lost
+  const profitDays: ProfitDay[] = (() => {
+    const today = todayTH();
+    const last = month === today.slice(0, 7) ? Number(today.slice(8)) : Number(monthEnd(month).slice(8));
+    const by = new Map((rows ?? []).map((r) => [r.period.slice(0, 10), r]));
+    const lostBy = new Map(lost.map((l) => [l.period.slice(0, 10), l.losses]));
+    return Array.from({ length: last }, (_, i) => {
+      const d = addDays(`${month}-01`, i);
+      return {
+        key: d,
+        label: dayLabel(d),
+        short: String(i + 1),
+        profit: by.get(d)?.profit ?? 0,
+        losses: lostBy.get(d) ?? 0,
+      };
+    });
+  })();
 
   return (
     <>
       {error && <p className="my-3 border-l-2 border-red-600 pl-3 text-sm text-red-700">โหลดไม่สำเร็จ: {error}</p>}
       <Totals t={totals} />
       <LossSection from={`${month}-01`} to={monthEnd(month)} profit={totals.profit} />
+      {rows && rows.length > 0 && (
+        <section className="mb-5">
+          <h2 className="mb-1 font-semibold">กำไรสุทธิรายวัน</h2>
+          <p className="mb-2 text-xs text-slate-500">เขียว = กำไร · แดง = ขาดทุน (กำไรขายหักเงินที่หายไปจากของเสีย ของหาย ใช้เอง)</p>
+          <NetProfitChart days={profitDays} title="กำไรสุทธิรายวัน" />
+        </section>
+      )}
       {rows && rows.length > 0 && (
         <p className="mb-2 text-sm text-slate-500">
           เฉลี่ยต่อวันที่ขาย {baht(totals.revenue / rows.length)} · กำไร{' '}

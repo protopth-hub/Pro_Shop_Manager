@@ -76,7 +76,20 @@ void main() {
       'discounts': 5,
       'refunds': 15,
     });
-    expect([for (final m in Metric.values) metricOf(r, m)], [90, 110, 15, 5, 40, 3]);
+    // [net, gross, refunds, discounts, profit, netProfit, bills]: nothing taken out of stock, so net profit is profit
+    expect([for (final m in Metric.values) metricOf(r, m)], [90, 110, 15, 5, 40, 40, 3]);
+  });
+
+  test('net profit is the profit less what goods taken out of stock cost, and can go below zero', () {
+    final r = SummaryRow.fromJson({'period': today, 'bills': 1, 'revenue': 90, 'cost': 50, 'profit': 40, 'losses': 65.5});
+    expect(metricOf(r, Metric.profit), 40);
+    expect(metricOf(r, Metric.netProfit), -25.5);
+    // losses add up like the rest, a loss-only day has a row of its own
+    final t = totalOf([r, const SummaryRow(period: '2026-12-12', losses: 10)]);
+    expect(t.losses, 75.5);
+    expect(metricOf(t, Metric.netProfit), -35.5);
+    // a database that does not send losses yet: none
+    expect(SummaryRow.fromJson({'period': today}).losses, 0);
   });
 
   test('just after midnight with nothing sold yet: one empty hour, no crash', () {

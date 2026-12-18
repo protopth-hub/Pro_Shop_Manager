@@ -35,10 +35,24 @@ select adjust_stock(:water, 99, 'นับแล้วเกิน 5');
 select tests.eq((select coalesce(sum(loss) filter (where reason = 'adjust'), 0) from stock_losses(:'ls_today', :'ls_today')) - :ls_a0,
                 round(1 * :ls_cost::numeric, 2), 'a count that finds more than was thought does not come off the loss');
 -- who may see it
+-- the same money per day, hour and month (for the net profit chart)
+select tests.eq((select coalesce(sum(losses), 0) from loss_by_period(:'ls_today', :'ls_today')),
+                (select coalesce(sum(loss), 0) from stock_losses(:'ls_today', :'ls_today')), 'losses per day add up to the losses of the day');
+select tests.eq((select count(*)::int from loss_by_period(:'ls_today', :'ls_today')), 1, 'one day is one row');
+select tests.eq((select coalesce(sum(losses), 0) from loss_by_period(:'ls_today', :'ls_today', 'hour')),
+                (select coalesce(sum(loss), 0) from stock_losses(:'ls_today', :'ls_today')), 'losses per hour add up to the losses of the day');
+select tests.ok((select bool_and(hour between 0 and 23) from loss_by_period(:'ls_today', :'ls_today', 'hour')), 'hours are 0 to 23');
+select tests.eq((select coalesce(sum(losses), 0) from loss_by_period(date_trunc('month', :'ls_today'::date)::date, :'ls_today', 'month')),
+                (select coalesce(sum(loss), 0) from stock_losses(date_trunc('month', :'ls_today'::date)::date, :'ls_today')), 'losses per month add up too');
+select tests.eq((select count(*)::int from loss_by_period((:'ls_today'::date + 1), (:'ls_today'::date + 1))), 0, 'a day with nothing taken out has no row');
 :as_other
+select tests.eq((select count(*)::int from loss_by_period(:'ls_today', :'ls_today')), 0, 'another shop sees none of our losses per day');
 select tests.eq((select count(*)::int from stock_losses(:'ls_today', :'ls_today')), 0, 'another shop sees none of our losses');
 :as_nok
 select tests.throws(format($q$select * from stock_losses('%s', '%s', 0)$q$, :'ls_today', :'ls_today'), '%ไม่มีสิทธิ์%', 'branch staff cannot add up every branch');
+:as_nok
+select tests.throws(format($q$select * from loss_by_period('%s', '%s', 'day', 0)$q$, :'ls_today', :'ls_today'), '%ไม่มีสิทธิ์%', 'branch staff cannot add up every branch per day');
 :as_anon
 select tests.throws(format($q$select * from stock_losses('%s', '%s')$q$, :'ls_today', :'ls_today'), '%', 'nobody signed out sees losses');
+select tests.throws(format($q$select * from loss_by_period('%s', '%s')$q$, :'ls_today', :'ls_today'), '%', 'nobody signed out sees losses per day');
 :as_db

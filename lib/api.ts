@@ -23,6 +23,7 @@ import type {
   Sale,
   Shift,
   StockMove,
+  LossPeriodRow,
   StockLossRow,
   StockReportRow,
   SummaryRow,
@@ -315,6 +316,14 @@ export async function incomeSummary(from: string, to: string, group: 'day' | 'mo
     db().rpc('income_summary', { p_from: from, p_to: to, p_group: group, ...rb() })
   );
   return rows.map((r) => num(r, ['bills', 'revenue', 'cost', 'profit', 'cash', 'transfer', 'refunds']));
+}
+
+/** v12: what goods taken out of stock cost per day (for the net profit chart). */
+export async function lossByPeriod(from: string, to: string, group: 'day' | 'month' = 'day'): Promise<LossPeriodRow[]> {
+  const rows = await unwrap<LossPeriodRow[]>(
+    db().rpc('loss_by_period', { p_from: from, p_to: to, p_group: group, ...rb() })
+  );
+  return rows.map((r) => num(r, ['losses']));
 }
 
 // ---------------------------------------------------------------------

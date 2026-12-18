@@ -418,6 +418,47 @@ Future<Fetched<SummaryRow>> incomeSummary(String from, String to, String group) 
   return Fetched(f.rows.map(SummaryRow.fromJson).toList(), f.savedAt);
 }
 
+/// v12: what goods taken out of stock cost per period (spoiled, lost, own use, short in a count).
+/// Without it (no answer, or a database not yet updated) there are simply no losses to show.
+Future<List<Map<String, dynamic>>> _lossRows(String from, String to, String group) async {
+  try {
+    final f = await _cached('losses_${from}_${to}_$group$_reportBranchKey', 'loss_by_period', {
+      'p_from': from,
+      'p_to': to,
+      'p_group': group,
+      ..._reportBranchParam,
+    });
+    return f.rows;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// [incomeSummary] with what goods taken out of stock cost added to each period (for the net profit
+/// chart). A period with a loss and no sale gets a row of its own.
+Future<Fetched<SummaryRow>> incomeWithLosses(String from, String to, String group) async {
+  final got = await Future.wait([incomeSummary(from, to, group), _lossRows(from, to, group)]);
+  final income = got[0] as Fetched<SummaryRow>;
+  final lost = got[1] as List<Map<String, dynamic>>;
+  if (lost.isEmpty) return income;
+  final left = <String, double>{};
+  for (final j in lost) {
+    final hour = j['hour'] == null ? '' : i(j['hour']).toString();
+    left['${(j['period'] as String).substring(0, 10)}|$hour'] = n(j['losses']);
+  }
+  final rows = <SummaryRow>[];
+  for (final r in income.rows) {
+    final key = '${r.period}|${r.hour ?? ''}';
+    final v = left.remove(key);
+    rows.add(v == null ? r : r.withLosses(v));
+  }
+  for (final e in left.entries) {
+    final parts = e.key.split('|');
+    rows.add(SummaryRow(period: parts[0], hour: parts[1].isEmpty ? null : int.parse(parts[1]), losses: e.value));
+  }
+  return Fetched(rows, income.savedAt);
+}
+
 /// Stock movements, newest first. Dates are Thai days, inclusive.
 Future<Fetched<StockMove>> listMoves(String from, String to, {List<String>? reasons, int limit = 300}) async {
   final rs = (reasons == null || reasons.isEmpty) ? null : reasons;

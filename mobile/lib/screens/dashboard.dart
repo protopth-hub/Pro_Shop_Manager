@@ -19,19 +19,20 @@ import '../ui.dart';
 
 enum OverviewRange { today, week, month }
 
-enum Metric { net, gross, refunds, discounts, profit, bills }
+enum Metric { net, gross, refunds, discounts, profit, netProfit, bills }
 
 const _metricLabels = {
   Metric.net: 'ยอดสุทธิ',
   Metric.gross: 'ยอดขาย',
   Metric.refunds: 'คืนเงิน',
   Metric.discounts: 'ส่วนลด',
-  Metric.profit: 'กำไร',
+  Metric.profit: 'กำไรขาย',
+  Metric.netProfit: 'กำไรสุทธิ',
   Metric.bills: 'จำนวนบิล',
 };
 
 /// More of it is good news (refunds and discounts are not).
-const _upIsGood = {Metric.net, Metric.gross, Metric.profit, Metric.bills};
+const _upIsGood = {Metric.net, Metric.gross, Metric.profit, Metric.netProfit, Metric.bills};
 
 double metricOf(SummaryRow r, Metric m) => switch (m) {
   Metric.net => r.revenue,
@@ -39,6 +40,8 @@ double metricOf(SummaryRow r, Metric m) => switch (m) {
   Metric.refunds => r.refunds,
   Metric.discounts => r.discounts,
   Metric.profit => r.profit,
+  // profit from sales less what goods taken out of stock cost: dips on the day goods are written off
+  Metric.netProfit => r.profit - r.losses,
   Metric.bills => r.bills.toDouble(),
 };
 
@@ -132,6 +135,7 @@ SummaryRow totalOf(Iterable<SummaryRow> rows, {double lastHourShare = 1, int? la
     gross: r(t.gross),
     discounts: r(t.discounts),
     refunds: r(t.refunds),
+    losses: r(t.losses),
   );
 }
 
@@ -147,6 +151,7 @@ SummaryRow _scaled(SummaryRow x, double f) => SummaryRow(
   discounts: x.discounts * f,
   refunds: x.refunds * f,
   hour: x.hour,
+  losses: x.losses * f,
 );
 
 /// "▲ 12.5%", "▼ 3%", "ใหม่"… and whether it is good news (null: neither).
@@ -254,8 +259,8 @@ class _OverviewViewState extends State<OverviewView> {
     _loading = true;
     try {
       final r = await Future.wait([
-        incomeSummary(d.from, d.to, d.group),
-        incomeSummary(d.prevFrom, d.prevTo, d.group),
+        incomeWithLosses(d.from, d.to, d.group),
+        incomeWithLosses(d.prevFrom, d.prevTo, d.group),
       ]);
       if (!mounted || req != _req) return;
       setState(() {
@@ -417,7 +422,7 @@ class _OverviewViewState extends State<OverviewView> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: m == Metric.profit ? profitColor(v) : ink,
+                    color: m == Metric.profit || m == Metric.netProfit ? profitColor(v) : ink,
                   ),
                 ),
               ),

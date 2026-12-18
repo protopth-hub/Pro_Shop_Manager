@@ -241,6 +241,13 @@ export interface StockLossRow {
   loss: number;
 }
 
+/** v12: what goods taken out of stock cost in one period (only periods that have a loss are listed). */
+export interface LossPeriodRow {
+  period: string;
+  hour: number | null;
+  losses: number;
+}
+
 export interface ProductSalesRow {
   product_id: number;
   name: string;

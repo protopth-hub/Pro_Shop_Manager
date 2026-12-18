@@ -301,6 +301,10 @@ class SummaryRow {
 
   /// Hour of the day (0-23) when grouped by hour.
   final int? hour;
+
+  /// v12: what goods taken out of stock cost in this period (spoiled, lost, own use, short in a
+  /// count). Not part of [profit]; only [incomeWithLosses] fills it in.
+  final double losses;
   const SummaryRow({
     this.period = '',
     this.bills = 0,
@@ -313,6 +317,7 @@ class SummaryRow {
     this.discounts = 0,
     this.refunds = 0,
     this.hour,
+    this.losses = 0,
   });
   SummaryRow.fromJson(Map<String, dynamic> j)
     : period = (j['period'] as String).substring(0, 10),
@@ -326,7 +331,24 @@ class SummaryRow {
       gross = j.containsKey('gross') ? n(j['gross']) : n(j['revenue']),
       discounts = n(j['discounts']),
       refunds = n(j['refunds']),
-      hour = j['hour'] == null ? null : i(j['hour']);
+      hour = j['hour'] == null ? null : i(j['hour']),
+      losses = j.containsKey('losses') ? n(j['losses']) : 0.0;
+
+  /// The same row with [v] as what goods taken out of stock cost.
+  SummaryRow withLosses(double v) => SummaryRow(
+    period: period,
+    bills: bills,
+    revenue: revenue,
+    cost: cost,
+    profit: profit,
+    cash: cash,
+    transfer: transfer,
+    gross: gross,
+    discounts: discounts,
+    refunds: refunds,
+    hour: hour,
+    losses: v,
+  );
 
   SummaryRow operator +(SummaryRow o) => SummaryRow(
     period: period,
@@ -339,6 +361,7 @@ class SummaryRow {
     gross: gross + o.gross,
     discounts: discounts + o.discounts,
     refunds: refunds + o.refunds,
+    losses: losses + o.losses,
   );
 
   static SummaryRow sum(Iterable<SummaryRow> rows) => rows.fold(const SummaryRow(), (a, b) => a + b);

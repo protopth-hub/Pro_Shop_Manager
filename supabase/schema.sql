@@ -42,7 +42,8 @@
 --     (pull_back_stock), and a product photo set with set_product_image
 --     shows on the sell screen (tile_mode 'image').
 --   * v12: stock_losses, the money lost on goods taken out of stock
---     (spoiled, lost, own use, stock-count shortages), for the report pages.
+--     (spoiled, lost, own use, stock-count shortages), for the report pages,
+--     and loss_by_period, the same money per day or hour for the net profit charts.
 -- =====================================================================
 
 create table if not exists products (
@@ -3113,6 +3114,38 @@ begin
   order by 6 desc, p.name;
 end $$;
 
+-- v12 loss_by_period: the same money as stock_losses, but per day (or hour, or month), so a
+-- profit chart can dip on the day goods were written off. p_group and p_branch work as in
+-- income_summary. Only the periods that have a loss are listed.
+drop function if exists loss_by_period(date, date, text, bigint);
+create function loss_by_period(p_from date, p_to date, p_group text default 'day', p_branch bigint default null)
+returns table (
+  period  date,
+  hour    integer,
+  losses  numeric
+)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_me   staff := private.need('reports');
+  v_br   bigint := private.branch_for(v_me, p_branch, true);
+  v_unit text := case when p_group in ('hour', 'month') then p_group else 'day' end;
+  v_t0   timestamptz := p_from::timestamp at time zone 'Asia/Bangkok';
+  v_t1   timestamptz := (p_to + 1)::timestamp at time zone 'Asia/Bangkok';
+begin
+  return query
+  select date_trunc(v_unit, sm.created_at at time zone 'Asia/Bangkok')::date,
+         case when v_unit = 'hour' then extract(hour from sm.created_at at time zone 'Asia/Bangkok')::integer end,
+         round(-sum(sm.change * coalesce(sm.unit_cost, 0)), 2)
+  from stock_movements sm
+  where sm.store_id = v_me.store_id
+    and (v_br is null or sm.branch_id = v_br)
+    and sm.reason in ('waste', 'lost', 'use', 'adjust')
+    and (sm.reason <> 'adjust' or sm.change < 0)
+    and sm.created_at >= v_t0 and sm.created_at < v_t1
+  group by 1, 2
+  order by 1, 2;
+end $$;
+
 -- product_sales: what each product sold between two Thai dates (inclusive),
 -- completed sales only. A bill discount is shared over its lines by line
 -- value, so the totals here add up to income_summary.
@@ -3232,7 +3265,7 @@ begin
                         'register_device', 'device_list', 'save_device', 'issue_tax_invoice',
                         'cancel_tax_invoice', 'vat_report',
                         'shift_open', 'shift_cash', 'shift_close', 'shifts_of_day',
-                        'sales_of_day', 'income_summary', 'stock_report', 'stock_losses', 'product_sales',
+                        'sales_of_day', 'income_summary', 'stock_report', 'stock_losses', 'loss_by_period', 'product_sales',
                         'refund_sale', 'branch_list', 'save_branch', 'price_table', 'save_branch_prices',
                         'branch_summary', 'transfer_stock', 'pull_back_stock')
   loop
@@ -3303,6 +3336,7 @@ begin
     grant execute on function income_summary(date, date, text, bigint) to authenticated;
     grant execute on function stock_report(date, date, bigint) to authenticated;
     grant execute on function stock_losses(date, date, bigint) to authenticated;
+    grant execute on function loss_by_period(date, date, text, bigint) to authenticated;
     grant execute on function product_sales(date, date, bigint) to authenticated;
     grant execute on function branch_list() to authenticated;
     grant execute on function save_branch(jsonb) to authenticated;
