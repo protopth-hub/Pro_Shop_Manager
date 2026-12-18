@@ -180,7 +180,7 @@ class _OverviewViewState extends State<OverviewView> {
   bool get _lossesKnown => (now?.lossesKnown ?? true) && (before?.lossesKnown ?? true);
 
   /// The metric on screen: net profit falls back to sales profit while the losses are unknown.
-  Metric get _shown => metric == Metric.netProfit && !_lossesKnown ? Metric.profit : metric;
+  Metric get _metricShown => metric == Metric.netProfit && !_lossesKnown ? Metric.profit : metric;
   String? error;
   DateTime? loadedAt;
   int? picked; // bucket under the finger
@@ -409,7 +409,7 @@ class _OverviewViewState extends State<OverviewView> {
   }
 
   Widget _tile(Metric m, double v, double p) {
-    final on = m == _shown;
+    final on = m == _metricShown;
     final c = changeOf(v, p, upIsGood: _upIsGood.contains(m));
     final change = c.text;
     final tone = c.good == null ? muted : (c.good! ? brand : danger);
@@ -452,7 +452,7 @@ class _OverviewViewState extends State<OverviewView> {
   // -------------------------------------------------------------------- chart
 
   Widget _chartBlock(List<Bucket> bs) {
-    final metric = _shown;
+    final metric = _metricShown;
     final k = (picked ?? bs.length - 1).clamp(0, bs.length - 1);
     final pick = bs[k];
     // the period before is context: grey, thinner; checked for contrast and
