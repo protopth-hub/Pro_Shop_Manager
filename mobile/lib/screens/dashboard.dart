@@ -174,7 +174,13 @@ class OverviewView extends StatefulWidget {
 class _OverviewViewState extends State<OverviewView> {
   OverviewRange range = OverviewRange.today;
   Metric metric = Metric.net;
-  Fetched<SummaryRow>? now, before;
+  IncomeWithLosses? now, before;
+
+  /// Net profit needs the losses of both periods; without them it would just repeat the sales profit.
+  bool get _lossesKnown => (now?.lossesKnown ?? true) && (before?.lossesKnown ?? true);
+
+  /// The metric on screen: net profit falls back to sales profit while the losses are unknown.
+  Metric get _shown => metric == Metric.netProfit && !_lossesKnown ? Metric.profit : metric;
   String? error;
   DateTime? loadedAt;
   int? picked; // bucket under the finger
@@ -379,9 +385,18 @@ class _OverviewViewState extends State<OverviewView> {
                 runSpacing: 8,
                 children: [
                   for (final m in Metric.values)
-                    SizedBox(width: w, child: _tile(m, metricOf(t, m), metricOf(p, m))),
+                    if (m != Metric.netProfit || _lossesKnown)
+                      SizedBox(width: w, child: _tile(m, metricOf(t, m), metricOf(p, m))),
                 ],
               ),
+              if (!_lossesKnown)
+                Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'โหลดเงินที่หายไป (ของเสีย ของหาย ใช้เอง) ไม่สำเร็จ จึงยังไม่แสดงกำไรสุทธิ',
+                    style: TextStyle(fontSize: 12, color: danger),
+                  ),
+                ),
               Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text('เปอร์เซ็นต์เทียบกับ $compare · แตะตัวเลขเพื่อดูกราฟ', style: TextStyle(fontSize: 12, color: muted)),
@@ -394,7 +409,7 @@ class _OverviewViewState extends State<OverviewView> {
   }
 
   Widget _tile(Metric m, double v, double p) {
-    final on = m == metric;
+    final on = m == _shown;
     final c = changeOf(v, p, upIsGood: _upIsGood.contains(m));
     final change = c.text;
     final tone = c.good == null ? muted : (c.good! ? brand : danger);
@@ -437,6 +452,7 @@ class _OverviewViewState extends State<OverviewView> {
   // -------------------------------------------------------------------- chart
 
   Widget _chartBlock(List<Bucket> bs) {
+    final metric = _shown;
     final k = (picked ?? bs.length - 1).clamp(0, bs.length - 1);
     final pick = bs[k];
     // the period before is context: grey, thinner; checked for contrast and

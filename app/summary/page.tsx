@@ -480,7 +480,8 @@ function Shifts({ list }: { list: Shift[] }) {
 
 function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: string) => void }) {
   const [rows, setRows] = useState<SummaryRow[] | null>(null);
-  const [lost, setLost] = useState<LossPeriodRow[]>([]);
+  // null: not read yet; 'failed': unknown, so net profit is not shown (it would just repeat the sales profit)
+  const [lost, setLost] = useState<LossPeriodRow[] | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -488,10 +489,10 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
     incomeSummary(`${month}-01`, monthEnd(month), 'day')
       .then((r) => live && (setRows(r), setError(null)))
       .catch((e) => live && (setError(errorText(e)), setRows([])));
-    // the money lost per day is a bonus for the chart: without it (a database not updated yet) there is none
+    // the money lost per day, for the net profit chart: without it the chart is not drawn
     lossByPeriod(`${month}-01`, monthEnd(month), 'day')
       .then((r) => live && setLost(r))
-      .catch(() => live && setLost([]));
+      .catch(() => live && setLost('failed'));
     return () => {
       live = false;
     };
@@ -504,7 +505,7 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
     const today = todayTH();
     const last = month === today.slice(0, 7) ? Number(today.slice(8)) : Number(monthEnd(month).slice(8));
     const by = new Map((rows ?? []).map((r) => [r.period.slice(0, 10), r]));
-    const lostBy = new Map(lost.map((l) => [l.period.slice(0, 10), l.losses]));
+    const lostBy = new Map((Array.isArray(lost) ? lost : []).map((l) => [l.period.slice(0, 10), l.losses]));
     return Array.from({ length: last }, (_, i) => {
       const d = addDays(`${month}-01`, i);
       return {
@@ -526,7 +527,15 @@ function MonthView({ month, onPickDay }: { month: string; onPickDay: (day: strin
         <section className="mb-5">
           <h2 className="mb-1 font-semibold">กำไรสุทธิรายวัน</h2>
           <p className="mb-2 text-xs text-slate-500">เขียว = กำไร · แดง = ขาดทุน (กำไรขายหักเงินที่หายไปจากของเสีย ของหาย ใช้เอง)</p>
-          <NetProfitChart days={profitDays} title="กำไรสุทธิรายวัน" />
+          {lost === 'failed' ? (
+            <p className="border-l-2 border-red-600 pl-3 text-sm text-red-700">
+              โหลดเงินที่หายไปไม่สำเร็จ จึงยังแสดงกำไรสุทธิไม่ได้
+            </p>
+          ) : lost === null ? (
+            <div className="h-44 animate-pulse bg-slate-50" />
+          ) : (
+            <NetProfitChart days={profitDays} title="กำไรสุทธิรายวัน" />
+          )}
         </section>
       )}
       {rows && rows.length > 0 && (

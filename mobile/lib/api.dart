@@ -419,8 +419,9 @@ Future<Fetched<SummaryRow>> incomeSummary(String from, String to, String group) 
 }
 
 /// v12: what goods taken out of stock cost per period (spoiled, lost, own use, short in a count).
-/// Without it (no answer, or a database not yet updated) there are simply no losses to show.
-Future<List<Map<String, dynamic>>> _lossRows(String from, String to, String group) async {
+/// Null when it could not be read (no answer and no copy on the phone, or a database not yet
+/// updated): the losses are then unknown, not zero.
+Future<List<Map<String, dynamic>>?> _lossRows(String from, String to, String group) async {
   try {
     final f = await _cached('losses_${from}_${to}_$group$_reportBranchKey', 'loss_by_period', {
       'p_from': from,
@@ -430,17 +431,25 @@ Future<List<Map<String, dynamic>>> _lossRows(String from, String to, String grou
     });
     return f.rows;
   } catch (_) {
-    return const [];
+    return null;
   }
+}
+
+/// [incomeSummary] rows with what goods taken out of stock cost. [lossesKnown] is false when the
+/// losses could not be read: the rows then carry none, and net profit must not be shown.
+class IncomeWithLosses extends Fetched<SummaryRow> {
+  final bool lossesKnown;
+  const IncomeWithLosses(super.rows, super.savedAt, {required this.lossesKnown});
 }
 
 /// [incomeSummary] with what goods taken out of stock cost added to each period (for the net profit
 /// chart). A period with a loss and no sale gets a row of its own.
-Future<Fetched<SummaryRow>> incomeWithLosses(String from, String to, String group) async {
+Future<IncomeWithLosses> incomeWithLosses(String from, String to, String group) async {
   final got = await Future.wait([incomeSummary(from, to, group), _lossRows(from, to, group)]);
   final income = got[0] as Fetched<SummaryRow>;
-  final lost = got[1] as List<Map<String, dynamic>>;
-  if (lost.isEmpty) return income;
+  final lost = got[1] as List<Map<String, dynamic>>?;
+  if (lost == null) return IncomeWithLosses(income.rows, income.savedAt, lossesKnown: false);
+  if (lost.isEmpty) return IncomeWithLosses(income.rows, income.savedAt, lossesKnown: true);
   final left = <String, double>{};
   for (final j in lost) {
     final hour = j['hour'] == null ? '' : i(j['hour']).toString();
@@ -456,7 +465,7 @@ Future<Fetched<SummaryRow>> incomeWithLosses(String from, String to, String grou
     final parts = e.key.split('|');
     rows.add(SummaryRow(period: parts[0], hour: parts[1].isEmpty ? null : int.parse(parts[1]), losses: e.value));
   }
-  return Fetched(rows, income.savedAt);
+  return IncomeWithLosses(rows, income.savedAt, lossesKnown: true);
 }
 
 /// Stock movements, newest first. Dates are Thai days, inclusive.
